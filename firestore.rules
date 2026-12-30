@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 공용 가구/배치 데이터 단일 문서(houses/main)만 읽기·쓰기 허용
+    match /houses/main {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['templates', 'placed'])
+                   && request.resource.data.templates is list
+                   && request.resource.data.placed is list;
+    }
+
+    // 그 외 모든 경로 차단
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
