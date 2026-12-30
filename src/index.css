@@ -155,7 +155,7 @@ body,
 }
 
 .furniture-popup.with-fab {
-  top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+  top: max(14px, env(safe-area-inset-top));
 }
 
 .fp-header {
@@ -180,11 +180,11 @@ body,
 .fp-create-btn {
   padding: 5px 10px;
   border-radius: 8px;
-  border: none;
-  background: #2563eb;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: transparent;
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -521,21 +521,174 @@ body,
   cursor: not-allowed;
 }
 
-.editor-panel.minimal {
+/* 왼쪽 위: 선택 블록 실시간 크기 배지 및 직접 입력 팝오버 */
+.editor-size-widget {
   position: fixed;
-  top: calc(max(12px, env(safe-area-inset-top)) + 58px);
-  right: max(12px, env(safe-area-inset-right));
-  width: auto;
-  min-width: 230px;
-  padding: 10px;
-  border-radius: 14px;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  z-index: 86;
+}
+
+.editor-size-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(24, 27, 33, 0.86);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+}
+
+.editor-size-badge.open {
+  border-color: #60a5fa;
+  background: rgba(24, 27, 33, 0.96);
+}
+
+.axis-tag {
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.axis-tag.x {
+  color: #f87171;
+}
+
+.axis-tag.y {
+  color: #4ade80;
+}
+
+.axis-tag.z {
+  color: #60a5fa;
+}
+
+.size-sep {
+  color: rgba(255, 255, 255, 0.35);
+  margin: 0 2px;
+}
+
+.size-unit {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+  font-weight: 500;
+}
+
+.editor-size-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(24, 27, 33, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  color: #f8fafc;
+}
+
+.size-input-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.size-input-field .axis-tag {
+  width: 56px;
+  flex-shrink: 0;
+}
+
+.size-input-field input {
+  width: 74px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.size-input-field input:focus {
+  border-color: #60a5fa;
+}
+
+/* 오른쪽 끝 `<` 슬라이드 서랍 */
+.editor-drawer-wrap {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  transform: translateX(calc(100% - 34px));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 86;
+}
+
+.editor-drawer-wrap.open {
+  transform: translateX(0);
+}
+
+.editor-drawer-tab {
+  width: 34px;
+  height: 54px;
+  margin-top: 8px;
+  border-radius: 12px 0 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: none;
   background: rgba(24, 27, 33, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 18px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+}
+
+.drawer-arrow {
+  display: inline-block;
+  line-height: 1;
+}
+
+.editor-drawer-panel {
+  width: 244px;
+  padding: 12px;
+  border-radius: 0 0 0 14px;
+  border-top-left-radius: 14px;
+  background: rgba(24, 27, 33, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-right: none;
+  box-shadow: -8px 10px 28px rgba(0, 0, 0, 0.35);
   color: #f8fafc;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  z-index: 85;
+  gap: 10px;
+}
+
+.editor-drawer-footer {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.editor-drawer-footer .ed-btn {
+  flex: 1;
+  text-align: center;
 }
 
 .editor-block-row {
@@ -670,22 +823,23 @@ body,
 
 .mobile-height-controls {
   position: fixed;
-  left: max(28px, env(safe-area-inset-left));
+  left: max(62px, env(safe-area-inset-left));
   bottom: calc(max(22px, env(safe-area-inset-bottom)) + 132px);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   z-index: 32;
 }
 
 .height-btn {
-  width: 46px;
-  height: 44px;
-  border-radius: 12px;
+  width: 36px;
+  height: 32px;
+  border-radius: 10px;
   border: 1.5px solid rgba(255, 255, 255, 0.42);
-  background: rgba(20, 22, 26, 0.65);
+  background: rgba(20, 22, 26, 0.62);
   color: #ffffff;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;

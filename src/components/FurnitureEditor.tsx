@@ -7,7 +7,6 @@ import {
   createDefaultBlock,
   FurnitureBlock,
   FurnitureTemplate,
-  getTemplateSizeCm,
   normalizeBlocks,
   round1,
   uid,
@@ -34,7 +33,7 @@ export default function FurnitureEditor({
   onComplete,
   onCancel,
 }: FurnitureEditorProps) {
-  const [name, setName] = useState(initialTemplate?.name ?? defaultName);
+  const [name] = useState(initialTemplate?.name ?? defaultName);
   const [blocks, setBlocks] = useState<FurnitureBlock[]>(() => {
     if (initialTemplate && initialTemplate.blocks.length > 0) {
       return initialTemplate.blocks.map((b) => ({ ...b }));
@@ -43,6 +42,14 @@ export default function FurnitureEditor({
   });
   // 처음에는 선택 해제 상태로 시작 (블록을 클릭해야 3종 핸들 표시)
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 오른쪽 `<` 서랍 메뉴 열림 상태
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // 왼쪽 위 실시간 블록 크기 표시 및 직접 입력 팝오버
+  const [liveSize, setLiveSize] = useState<{ w: number; h: number; d: number } | null>(null);
+  const [sizeInputOpen, setSizeInputOpen] = useState(false);
+  const [draftW, setDraftW] = useState('');
+  const [draftH, setDraftH] = useState('');
+  const [draftD, setDraftD] = useState('');
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -82,7 +89,19 @@ export default function FurnitureEditor({
     () => blocks.find((b) => b.id === selectedId) ?? null,
     [blocks, selectedId],
   );
-  const totalSize = useMemo(() => getTemplateSizeCm(blocks), [blocks]);
+
+  // 선택 블록이 바뀌거나 커밋되면 실시간 크기 배지 동기화
+  useEffect(() => {
+    if (selectedBlock) {
+      setLiveSize({ w: selectedBlock.w, h: selectedBlock.h, d: selectedBlock.d });
+      setDraftW(String(selectedBlock.w));
+      setDraftH(String(selectedBlock.h));
+      setDraftD(String(selectedBlock.d));
+    } else {
+      setLiveSize(null);
+      setSizeInputOpen(false);
+    }
+  }, [selectedBlock]);
 
   // Three.js 에디터 씬 초기화 (3m × 3m 작업 평면 + 우클릭 회전/Shift+우클릭 이동 + 3종 통합 기즈모)
   useEffect(() => {
@@ -145,6 +164,15 @@ export default function FurnitureEditor({
           target.position.y = minCenterY;
           gizmo.update();
         }
+        // 드래그 중 왼쪽 위 크기 표시 실시간 갱신
+        const nw = clamp(round1(target.scale.x * 100), 2, 300);
+        const nh = clamp(round1(target.scale.y * 100), 2, 240);
+        const nd = clamp(round1(target.scale.z * 100), 2, 300);
+        setLiveSize((prev) =>
+          prev && prev.w === nw && prev.h === nh && prev.d === nd
+            ? prev
+            : { w: nw, h: nh, d: nd },
+        );
         renderDirtyRef.current = true;
       },
       onDragEnd: (target) => {
@@ -515,72 +543,164 @@ export default function FurnitureEditor({
     });
   };
 
+  const applyDirectSize = (axis: 'w' | 'h' | 'd', raw: string) => {
+    if (axis === 'w') setDraftW(raw);
+    else if (axis === 'h') setDraftH(raw);
+    else setDraftD(raw);
+
+    if (!selectedId) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 2) return;
+    const maxVal = axis === 'h' ? 240 : 300;
+    const nextVal = clamp(round1(parsed), 2, maxVal);
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== selectedId) return b;
+        if (axis === 'h') {
+          const oldBottom = Math.max(0, b.y - b.h / 2);
+          return { ...b, h: nextVal, y: clamp(round1(oldBottom + nextVal / 2), nextVal / 2, 240) };
+        }
+        return { ...b, [axis]: nextVal };
+      }),
+    );
+  };
+
   return (
     <div className="editor-root">
       <div ref={mountRef} className="editor-canvas" />
 
-      {/* 상단 바 */}
-      <header className="editor-topbar">
-        <div className="editor-title-wrap">
-          <button type="button" className="ed-btn ghost" onClick={onCancel}>
-            취소
+      {/* 왼쪽 위: 선택 블록 실시간 크기 배지 (클릭 시 X/Y/Z 직접 숫자 입력) */}
+      {selectedBlock && liveSize && (
+        <div
+          className="editor-size-widget"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className={`editor-size-badge${sizeInputOpen ? ' open' : ''}`}
+            onClick={() => setSizeInputOpen((v) => !v)}
+            aria-label="블럭 크기 직접 입력"
+          >
+            <span className="axis-tag x">X</span>{liveSize.w}
+            <span className="size-sep">·</span>
+            <span className="axis-tag y">Y</span>{liveSize.h}
+            <span className="size-sep">·</span>
+            <span className="axis-tag z">Z</span>{liveSize.d}
+            <span className="size-unit">cm</span>
           </button>
-          <input
-            type="text"
-            className="editor-name-input"
-            value={name}
-            maxLength={24}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="가구 이름"
-          />
-          <span className="editor-total-size">
-            {totalSize.w} × {totalSize.d} × {totalSize.h} cm
-          </span>
+
+          {sizeInputOpen && (
+            <div className="editor-size-popover">
+              <label className="size-input-field">
+                <span className="axis-tag x">X (가로)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={2}
+                  max={300}
+                  step={1}
+                  value={draftW}
+                  onChange={(e) => applyDirectSize('w', e.target.value)}
+                />
+                <span className="size-unit">cm</span>
+              </label>
+              <label className="size-input-field">
+                <span className="axis-tag y">Y (높이)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={2}
+                  max={240}
+                  step={1}
+                  value={draftH}
+                  onChange={(e) => applyDirectSize('h', e.target.value)}
+                />
+                <span className="size-unit">cm</span>
+              </label>
+              <label className="size-input-field">
+                <span className="axis-tag z">Z (깊이)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={2}
+                  max={300}
+                  step={1}
+                  value={draftD}
+                  onChange={(e) => applyDirectSize('d', e.target.value)}
+                />
+                <span className="size-unit">cm</span>
+              </label>
+            </div>
+          )}
         </div>
-        <button type="button" className="ed-btn primary" onClick={handleComplete}>
-          완료
+      )}
+
+      {/* 오른쪽 끝 `<` 슬라이드 서랍 (열면 블럭추가, 복제, 삭제, 색상, 완료 버튼 표시) */}
+      <div
+        className={`editor-drawer-wrap${drawerOpen ? ' open' : ''}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="editor-drawer-tab"
+          onClick={() => setDrawerOpen((v) => !v)}
+          aria-label={drawerOpen ? '도구 패널 닫기' : '도구 패널 열기'}
+        >
+          <span className="drawer-arrow">{drawerOpen ? '>' : '<'}</span>
         </button>
-      </header>
 
-      {/* 오른쪽 위 미니 팝업: 색, 블럭 추가, 복제, 삭제만 유지 */}
-      <aside className="editor-panel minimal">
-        <div className="editor-block-row">
-          <button type="button" className="ed-btn accent" onClick={handleAddBlock}>
-            + 블럭 추가
-          </button>
-          <button
-            type="button"
-            className="ed-btn"
-            disabled={!selectedBlock}
-            onClick={handleDuplicate}
-          >
-            복제
-          </button>
-          <button
-            type="button"
-            className="ed-btn danger"
-            disabled={!selectedBlock || blocks.length <= 1}
-            onClick={handleDelete}
-          >
-            삭제
-          </button>
-        </div>
-
-        {selectedBlock && (
-          <div className="color-row">
-            {BLOCK_COLOR_PRESETS.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                title={c.label}
-                className={`color-swatch${selectedBlock.color === c.hex ? ' active' : ''}`}
-                style={{ background: c.hex }}
-                onClick={() => handleColorChange(c.hex)}
-              />
-            ))}
+        <aside className="editor-drawer-panel">
+          <div className="editor-block-row">
+            <button type="button" className="ed-btn accent" onClick={handleAddBlock}>
+              + 블럭 추가
+            </button>
+            <button
+              type="button"
+              className="ed-btn"
+              disabled={!selectedBlock}
+              onClick={handleDuplicate}
+            >
+              복제
+            </button>
+            <button
+              type="button"
+              className="ed-btn danger"
+              disabled={!selectedBlock || blocks.length <= 1}
+              onClick={handleDelete}
+            >
+              삭제
+            </button>
           </div>
-        )}
-      </aside>
+
+          {selectedBlock && (
+            <div className="color-row">
+              {BLOCK_COLOR_PRESETS.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.label}
+                  className={`color-swatch${selectedBlock.color === c.hex ? ' active' : ''}`}
+                  style={{ background: c.hex }}
+                  onClick={() => handleColorChange(c.hex)}
+                />
+              ))}
+            </div>
+          )}
+
+          <div className="editor-drawer-footer">
+            <button type="button" className="ed-btn ghost" onClick={onCancel}>
+              취소
+            </button>
+            <button type="button" className="ed-btn primary" onClick={handleComplete}>
+              완료
+            </button>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

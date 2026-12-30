@@ -160,6 +160,7 @@ export class HouseScene {
   private lastDragPos = { x: 0, y: 0 };
   private pointerNdc = new THREE.Vector2(0, 0);
   private hoveredDoorId: string | null = null;
+  private hoveredFurnitureId: string | null = null;
   private raycaster = new THREE.Raycaster();
   private rayNdc = new THREE.Vector2();
 
@@ -196,6 +197,7 @@ export class HouseScene {
   private unitBoxGeom?: THREE.BoxGeometry;
   private unitEdgesGeom?: THREE.EdgesGeometry;
   private furnitureOutlineMat?: THREE.LineBasicMaterial;
+  private furnitureHoverOutlineMat?: THREE.LineBasicMaterial;
   private furnitureGizmo?: CombinedGizmo;
   private selectedFurnitureId: string | null = null;
   private draggingFurnitureId: string | null = null;
@@ -223,7 +225,7 @@ export class HouseScene {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(80, w / h, 0.05, 65);
+    this.camera = new THREE.PerspectiveCamera(75, w / h, 0.05, 65);
     this.camera.rotation.order = 'YXZ';
 
     this.renderer = new THREE.WebGLRenderer({
@@ -264,6 +266,13 @@ export class HouseScene {
     this.unitEdgesGeom = this.trackGeom(new THREE.EdgesGeometry(this.unitBoxGeom));
     this.furnitureOutlineMat = this.trackMat(
       new THREE.LineBasicMaterial({ color: 0x38bdf8 }),
+    );
+    this.furnitureHoverOutlineMat = this.trackMat(
+      new THREE.LineBasicMaterial({
+        color: 0xffeaa8,
+        transparent: true,
+        opacity: 0.92,
+      }),
     );
     const gizmo = new CombinedGizmo(this.camera, this.renderer.domElement, {
       onDragStart: () => {
@@ -1304,25 +1313,86 @@ export class HouseScene {
     this.renderDirty = true;
   }
 
+  private setHoveredFurniture(nextId: string | null) {
+    if (this.hoveredFurnitureId === nextId) return;
+    const prevId = this.hoveredFurnitureId;
+    this.hoveredFurnitureId = nextId;
+    if (prevId) {
+      this.refreshFurnitureOutline(prevId);
+    }
+    if (nextId) {
+      this.refreshFurnitureOutline(nextId);
+    }
+    this.renderDirty = true;
+  }
+
+  private refreshFurnitureOutline(id: string) {
+    const entry = this.furnitureEntries.get(id);
+    if (!entry) return;
+    const isSel = id === this.selectedFurnitureId;
+    const isHover = !isSel && id === this.hoveredFurnitureId;
+    const mat = isSel ? this.furnitureOutlineMat : this.furnitureHoverOutlineMat;
+    for (let i = 0; i < entry.outlines.length; i++) {
+      const o = entry.outlines[i];
+      o.visible = isSel || isHover;
+      if (mat && o.material !== mat) {
+        o.material = mat;
+      }
+    }
+  }
+
   private updateHoveredDoor() {
-    if (this.isTouch) return;
+    // 모바일에서는 항상 화면 중앙 점(0, 0), PC는 포인터 락일 때 중앙 점 / 아닐 때 마우스 좌표
+    const useCenter = this.isTouch || this.isPointerLocked;
     this.rayNdc.set(
-      this.isPointerLocked ? 0 : this.pointerNdc.x,
-      this.isPointerLocked ? 0 : this.pointerNdc.y,
+      useCenter ? 0 : this.pointerNdc.x,
+      useCenter ? 0 : this.pointerNdc.y,
     );
     this.raycaster.setFromCamera(this.rayNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.interactiveMeshes, false);
-    for (let i = 0; i < hits.length; i++) {
-      const hit = hits[i];
+
+    let bestDoorId: string | null = null;
+    let bestDoorDist = Infinity;
+    const doorHits = this.raycaster.intersectObjects(this.interactiveMeshes, false);
+    for (let i = 0; i < doorHits.length; i++) {
+      const hit = doorHits[i];
       if (hit.distance > 4.0) break;
       if (!this.isObjectVisibleInHierarchy(hit.object)) continue;
       const doorId = hit.object.userData.doorId as string | undefined;
       if (doorId) {
-        this.setHoveredDoor(doorId);
-        return;
+        bestDoorId = doorId;
+        bestDoorDist = hit.distance;
+        break;
       }
     }
-    this.setHoveredDoor(null);
+
+    let bestFurnId: string | null = null;
+    let bestFurnDist = Infinity;
+    if (this.furnitureMeshes.length > 0) {
+      const furnHits = this.raycaster.intersectObjects(this.furnitureMeshes, false);
+      for (let i = 0; i < furnHits.length; i++) {
+        const hit = furnHits[i];
+        if (hit.distance > 6.5) break;
+        if (!this.isObjectVisibleInHierarchy(hit.object)) continue;
+        const furnId = hit.object.userData.furnitureId as string | undefined;
+        if (furnId) {
+          bestFurnId = furnId;
+          bestFurnDist = hit.distance;
+          break;
+        }
+      }
+    }
+
+    // 더 가까운 대상 하나만 은은한 띠(외곽선)로 강조
+    if (bestFurnId && bestFurnDist < bestDoorDist) {
+      this.setHoveredDoor(null);
+      this.setHoveredFurniture(bestFurnId);
+    } else if (bestDoorId) {
+      this.setHoveredFurniture(null);
+      this.setHoveredDoor(bestDoorId);
+    } else {
+      this.setHoveredDoor(null);
+      this.setHoveredFurniture(null);
+    }
   }
 
   public toggleNearbyDoor() {
@@ -1500,8 +1570,13 @@ export class HouseScene {
       entry.group.scale.set(item.scaleX, item.scaleY, item.scaleZ);
       const isSel = item.id === selectedId;
       if (isSel) selectedGroup = entry.group;
+      const isHover = !isSel && item.id === this.hoveredFurnitureId;
+      const outlineMat = isSel ? this.furnitureOutlineMat : this.furnitureHoverOutlineMat;
       for (let i = 0; i < entry.outlines.length; i++) {
-        entry.outlines[i].visible = isSel;
+        entry.outlines[i].visible = isSel || isHover;
+        if (outlineMat && entry.outlines[i].material !== outlineMat) {
+          entry.outlines[i].material = outlineMat;
+        }
       }
       for (let i = 0; i < entry.meshes.length; i++) {
         nextMeshes.push(entry.meshes[i]);
@@ -1933,14 +2008,24 @@ export class HouseScene {
     return true;
   }
 
-  /** 모바일 직접 터치용: 화면 좌표 (clientX, clientY)의 가구 선택 또는 보이는 문 여닫기 */
-  public tryTapAt(clientX: number, clientY: number): boolean {
-    const furnHit = this.hitFurnitureAt(clientX, clientY, false);
-    if (furnHit) {
-      this.onSelectFurniture?.(furnHit.id);
+  /** 모바일 탭 처리: 중앙 점이 가리켜 띠로 빛나는 문/가구가 있으면 화면 아무 곳이나 탭해도 즉시 상호작용 */
+  public tryTapAt(_clientX: number, _clientY: number): boolean {
+    if (this.hoveredFurnitureId) {
+      this.onSelectFurniture?.(this.hoveredFurnitureId);
+      this.setHoveredFurniture(null);
       return true;
     }
-    return this.tryToggleDoorAt(clientX, clientY);
+    if (this.hoveredDoorId) {
+      const door = this.doorMap.get(this.hoveredDoorId);
+      if (door) {
+        door.isOpen = !door.isOpen;
+        this.cullDirty = true;
+        this.renderDirty = true;
+        this.emitState(true);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** 모바일 직접 터치용: 화면 좌표 (clientX, clientY)의 보이는 문을 바로 여닫음 */
