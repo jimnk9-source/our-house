@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HouseTextures } from './textures';
+import { PLAN_SCALE_X, PLAN_SCALE_Z } from './plan';
 
 export interface ColliderBox {
   minX: number;
@@ -374,11 +375,12 @@ export function buildHouseBuiltins(textures: HouseTextures): BuiltinResult {
   addBox('utility', 1.08, 0.03, 0.54, 4.82, 0.78, 4.76, 'marble', false, false);
   addBox('utility', 0.42, 0.02, 0.36, 4.83, 0.79, 4.76, 'stainless', false, false);
 
-  // === 배치 병합 실행 ===
+  // === 배치 병합 실행 (안목 치수 보정 스케일 PLAN_SCALE_X / PLAN_SCALE_Z 일괄 적용) ===
   batches.forEach((entry) => {
     const merged = mergeGeometries(entry.geoms, false);
     entry.geoms.forEach((g) => g.dispose());
     if (!merged) return;
+    merged.scale(PLAN_SCALE_X, 1, PLAN_SCALE_Z);
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     disposableGeoms.push(merged);
@@ -390,9 +392,17 @@ export function buildHouseBuiltins(textures: HouseTextures): BuiltinResult {
     getRoomGroup(entry.roomId).add(mesh);
   });
 
+  const scaledColliders: ColliderBox[] = colliders.map((c) => ({
+    minX: c.minX * PLAN_SCALE_X,
+    maxX: c.maxX * PLAN_SCALE_X,
+    minZ: c.minZ * PLAN_SCALE_Z,
+    maxZ: c.maxZ * PLAN_SCALE_Z,
+    ...(c.dynamicId ? { dynamicId: c.dynamicId } : {}),
+  }));
+
   return {
     roomGroups,
-    colliders,
+    colliders: scaledColliders,
     dispose: () => {
       disposableGeoms.forEach((g) => g.dispose());
       disposableMats.forEach((m) => m.dispose());

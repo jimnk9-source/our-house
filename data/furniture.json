@@ -1,78 +1,69 @@
 {
   "templates": [
     {
-      "id": "tpl_myaa8ih0_p0vno",
-      "name": "가구 1",
       "blocks": [
         {
-          "id": "blk_myaa7790_ikvov",
-          "x": 0,
-          "y": 73,
+          "d": 270,
           "z": 0,
-          "w": 65,
-          "h": 8,
-          "d": 90,
-          "color": "#b8946e",
-          "rotX": 0,
-          "rotY": 0,
-          "rotZ": 0
-        },
-        {
-          "id": "blk_myaa7kpn_fs9r0",
-          "x": 23,
-          "y": 36,
-          "z": 26,
-          "w": 12,
-          "h": 72,
-          "d": 16,
-          "color": "#8fa396",
-          "rotX": 0,
-          "rotY": 0,
-          "rotZ": 0
-        },
-        {
-          "id": "blk_myaa7szu_h0rvl",
-          "x": 22,
-          "y": 36,
-          "z": -31,
-          "w": 12,
-          "h": 72,
-          "d": 16,
-          "color": "#8fa396",
-          "rotX": 0,
-          "rotY": 0,
-          "rotZ": 0
-        },
-        {
-          "id": "blk_myaa82cm_xtord",
-          "x": -21,
-          "y": 36,
-          "z": 24,
-          "w": 12,
-          "h": 72,
-          "d": 16,
-          "color": "#8fa396",
-          "rotX": 0,
-          "rotY": 0,
-          "rotZ": 0
-        },
-        {
-          "id": "blk_myaa837u_hm7ur",
-          "x": -24,
-          "y": 36,
-          "z": -32,
-          "w": 12,
-          "h": 72,
-          "d": 16,
-          "color": "#8fa396",
-          "rotX": 0,
-          "rotY": 0,
-          "rotZ": 0
+          "w": 342,
+          "x": 0,
+          "color": "#3d4045",
+          "h": 10,
+          "y": 5,
+          "id": "blk_myad63x8_wu71g"
         }
       ],
-      "createdAt": 1798644064644
+      "id": "tpl_myad6ouw_nuxxb",
+      "createdAt": 1798649018456,
+      "name": "가구 1"
+    },
+    {
+      "id": "tpl_myadofoe_csvwz",
+      "name": "가구 2",
+      "blocks": [
+        {
+          "id": "blk_myado116_hfthy",
+          "x": 0,
+          "y": 2.5,
+          "z": 0,
+          "w": 360,
+          "h": 5,
+          "d": 340,
+          "color": "#3d4045"
+        }
+      ],
+      "createdAt": 1798649846366
     }
   ],
-  "placed": [],
-  "updatedAt": 1798644098975
+  "placed": [
+    {
+      "templateId": "tpl_myad6ouw_nuxxb",
+      "id": "pf_myad6rdp_pzxqo",
+      "x": -1.42,
+      "scaleY": 1,
+      "name": "가구 1",
+      "rotZ": 0,
+      "rotX": 0,
+      "scaleX": 1,
+      "z": 1.77,
+      "scaleZ": 1,
+      "y": 0,
+      "rotY": 90
+    },
+    {
+      "id": "pf_myadoh2h_c0bnl",
+      "templateId": "tpl_myadofoe_csvwz",
+      "name": "가구 2",
+      "x": 6.24,
+      "y": 0,
+      "z": -3.14,
+      "rotY": 90,
+      "scaleX": 1,
+      "scaleY": 1,
+      "scaleZ": 1,
+      "rotX": 0,
+      "rotZ": 0
+    }
+  ],
+  "updatedAt": 1798649874717
 }

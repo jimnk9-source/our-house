@@ -65,20 +65,87 @@ export default function FurnitureEditor({
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
 
+  // Undo / Redo 히스토리
+  const blocksRef = useRef<FurnitureBlock[]>(blocks);
+  blocksRef.current = blocks;
+  const pastRef = useRef<FurnitureBlock[][]>([]);
+  const futureRef = useRef<FurnitureBlock[][]>([]);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+
+  const syncHistoryState = () => {
+    setHistoryState({
+      canUndo: pastRef.current.length > 0,
+      canRedo: futureRef.current.length > 0,
+    });
+  };
+
+  const commitBlocks = (updater: (prev: FurnitureBlock[]) => FurnitureBlock[]) => {
+    const prev = blocksRef.current;
+    const next = updater(prev);
+    if (next === prev) return;
+    pastRef.current.push(prev.map((b) => ({ ...b })));
+    if (pastRef.current.length > 60) pastRef.current.shift();
+    futureRef.current = [];
+    blocksRef.current = next;
+    setBlocks(next);
+    syncHistoryState();
+  };
+
+  const handleUndo = () => {
+    if (pastRef.current.length === 0) return;
+    const prevSnap = pastRef.current.pop()!;
+    futureRef.current.push(blocksRef.current.map((b) => ({ ...b })));
+    blocksRef.current = prevSnap;
+    setBlocks(prevSnap);
+    if (selectedIdRef.current && !prevSnap.some((b) => b.id === selectedIdRef.current)) {
+      setSelectedId(null);
+    }
+    syncHistoryState();
+  };
+
+  const handleRedo = () => {
+    if (futureRef.current.length === 0) return;
+    const nextSnap = futureRef.current.pop()!;
+    pastRef.current.push(blocksRef.current.map((b) => ({ ...b })));
+    blocksRef.current = nextSnap;
+    setBlocks(nextSnap);
+    if (selectedIdRef.current && !nextSnap.some((b) => b.id === selectedIdRef.current)) {
+      setSelectedId(null);
+    }
+    syncHistoryState();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const commitTransformRef = useRef<(id: string, obj: THREE.Object3D) => void>(() => {});
   commitTransformRef.current = (id, obj) => {
     const euler = new THREE.Euler().setFromQuaternion(obj.quaternion, 'YXZ');
-    const w = clamp(round1(obj.scale.x * 100), 2, 300);
+    const w = clamp(round1(obj.scale.x * 100), 2, 500);
     const h = clamp(round1(obj.scale.y * 100), 2, 240);
-    const d = clamp(round1(obj.scale.z * 100), 2, 300);
-    const x = clamp(round1(obj.position.x * 100), -150, 150);
+    const d = clamp(round1(obj.scale.z * 100), 2, 500);
+    const x = clamp(round1(obj.position.x * 100), -250, 250);
     const y = clamp(round1(obj.position.y * 100), h / 2, 240);
-    const z = clamp(round1(obj.position.z * 100), -150, 150);
+    const z = clamp(round1(obj.position.z * 100), -250, 250);
     const rotX = Math.round(THREE.MathUtils.radToDeg(euler.x));
     const rotY = Math.round(THREE.MathUtils.radToDeg(euler.y));
     const rotZ = Math.round(THREE.MathUtils.radToDeg(euler.z));
 
-    setBlocks((prev) =>
+    commitBlocks((prev) =>
       prev.map((b) =>
         b.id === id ? { ...b, x, y, z, w, h, d, rotX, rotY, rotZ } : b,
       ),
@@ -103,7 +170,7 @@ export default function FurnitureEditor({
     }
   }, [selectedBlock]);
 
-  // Three.js 에디터 씬 초기화 (3m × 3m 작업 평면 + 우클릭 회전/Shift+우클릭 이동 + 3종 통합 기즈모)
+  // Three.js 에디터 씬 초기화 (5m × 5m 작업 평면 + 우클릭 회전/Shift+우클릭 이동 + 3종 통합 기즈모)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -165,9 +232,9 @@ export default function FurnitureEditor({
           gizmo.update();
         }
         // 드래그 중 왼쪽 위 크기 표시 실시간 갱신
-        const nw = clamp(round1(target.scale.x * 100), 2, 300);
+        const nw = clamp(round1(target.scale.x * 100), 2, 500);
         const nh = clamp(round1(target.scale.y * 100), 2, 240);
-        const nd = clamp(round1(target.scale.z * 100), 2, 300);
+        const nd = clamp(round1(target.scale.z * 100), 2, 500);
         setLiveSize((prev) =>
           prev && prev.w === nw && prev.h === nh && prev.d === nd
             ? prev
@@ -184,9 +251,9 @@ export default function FurnitureEditor({
         renderDirtyRef.current = true;
       },
     });
-    gizmo.clampBoundsXZ = { minX: -1.5, maxX: 1.5, minZ: -1.5, maxZ: 1.5 };
+    gizmo.clampBoundsXZ = { minX: -2.5, maxX: 2.5, minZ: -2.5, maxZ: 2.5 };
     gizmo.minScale = 0.02;
-    gizmo.maxScale = 3.0;
+    gizmo.maxScale = 5.0;
     gizmo.anchorBottomOnScaleY = true;
     gizmo.gizmoSize = 0.24;
     scene.add(gizmo.root);
@@ -202,29 +269,20 @@ export default function FurnitureEditor({
     dir2.position.set(-4, 3, -4);
     scene.add(dir2);
 
-    // 작업 평면 3m × 3m (10cm 미세 격자 / 50cm 큰 격자)
+    // 작업 평면 5m × 5m (10cm 미세 격자 / 50cm 큰 격자)
     const floorMat = new THREE.MeshLambertMaterial({ color: 0xded9d0 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.002;
     scene.add(floor);
 
-    const gridFine = new THREE.GridHelper(3, 30, 0xc7c2b9, 0xd4cfc7);
+    const gridFine = new THREE.GridHelper(5, 50, 0xc7c2b9, 0xd4cfc7);
     gridFine.position.y = 0;
     scene.add(gridFine);
 
-    const gridMain = new THREE.GridHelper(3, 6, 0x8d8880, 0xb5afa6);
+    const gridMain = new THREE.GridHelper(5, 10, 0x8d8880, 0xb5afa6);
     gridMain.position.y = 0.001;
     scene.add(gridMain);
-
-    // 160cm 사람 키 비교 가이드 기둥 (3m×3m 뒷편 좌측)
-    const refMat = new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.45 });
-    const refBar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.6, 0.025), refMat);
-    refBar.position.set(-1.35, 0.8, -1.35);
-    scene.add(refBar);
-    const refCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.025), refMat);
-    refCap.position.set(-1.35, 1.6, -1.35);
-    scene.add(refCap);
 
     // 공유 블럭 단위 지오메트리
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -321,8 +379,8 @@ export default function FurnitureEditor({
           );
           raycaster.setFromCamera(pointer, camera);
           if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
-            const nx = clamp(Math.round((dragHitPoint.x + dragOffsetX) * 100) / 100, -1.5, 1.5);
-            const nz = clamp(Math.round((dragHitPoint.z + dragOffsetZ) * 100) / 100, -1.5, 1.5);
+            const nx = clamp(Math.round((dragHitPoint.x + dragOffsetX) * 100) / 100, -2.5, 2.5);
+            const nz = clamp(Math.round((dragHitPoint.z + dragOffsetZ) * 100) / 100, -2.5, 2.5);
             if (nx !== entry.group.position.x || nz !== entry.group.position.z) {
               entry.group.position.x = nx;
               entry.group.position.z = nz;
@@ -429,9 +487,6 @@ export default function FurnitureEditor({
       outlineMat.dispose();
       floor.geometry.dispose();
       floorMat.dispose();
-      refBar.geometry.dispose();
-      refCap.geometry.dispose();
-      refMat.dispose();
       renderer.dispose();
       if (dom.parentElement === container) {
         container.removeChild(dom);
@@ -498,7 +553,7 @@ export default function FurnitureEditor({
 
   const handleColorChange = (hex: string) => {
     if (!selectedId) return;
-    setBlocks((prev) => prev.map((b) => (b.id === selectedId ? { ...b, color: hex } : b)));
+    commitBlocks((prev) => prev.map((b) => (b.id === selectedId ? { ...b, color: hex } : b)));
   };
 
   const handleAddBlock = () => {
@@ -509,7 +564,7 @@ export default function FurnitureEditor({
       newBlk.z = selectedBlock.z;
       newBlk.y = Math.min(220, selectedBlock.y + selectedBlock.h / 2 + newBlk.h / 2);
     }
-    setBlocks((prev) => [...prev, newBlk]);
+    commitBlocks((prev) => [...prev, newBlk]);
     setSelectedId(newBlk.id);
   };
 
@@ -518,16 +573,16 @@ export default function FurnitureEditor({
     const copy: FurnitureBlock = {
       ...selectedBlock,
       id: uid('blk'),
-      x: clamp(round1(selectedBlock.x + 20), -150, 150),
+      x: clamp(round1(selectedBlock.x + 20), -250, 250),
     };
-    setBlocks((prev) => [...prev, copy]);
+    commitBlocks((prev) => [...prev, copy]);
     setSelectedId(copy.id);
   };
 
   const handleDelete = () => {
     if (!selectedId || blocks.length <= 1) return;
     const remaining = blocks.filter((b) => b.id !== selectedId);
-    setBlocks(remaining);
+    commitBlocks(() => remaining);
     setSelectedId(remaining[remaining.length - 1]?.id ?? null);
   };
 
@@ -551,9 +606,9 @@ export default function FurnitureEditor({
     if (!selectedId) return;
     const parsed = Number(raw);
     if (!Number.isFinite(parsed) || parsed < 2) return;
-    const maxVal = axis === 'h' ? 240 : 300;
+    const maxVal = axis === 'h' ? 240 : 500;
     const nextVal = clamp(round1(parsed), 2, maxVal);
-    setBlocks((prev) =>
+    commitBlocks((prev) =>
       prev.map((b) => {
         if (b.id !== selectedId) return b;
         if (axis === 'h') {
@@ -585,9 +640,9 @@ export default function FurnitureEditor({
           >
             <span className="axis-tag x">X</span>{liveSize.w}
             <span className="size-sep">·</span>
-            <span className="axis-tag y">Y</span>{liveSize.h}
+            <span className="axis-tag y">Y</span>{liveSize.d}
             <span className="size-sep">·</span>
-            <span className="axis-tag z">Z</span>{liveSize.d}
+            <span className="axis-tag z">Z</span>{liveSize.h}
             <span className="size-unit">cm</span>
           </button>
 
@@ -599,7 +654,7 @@ export default function FurnitureEditor({
                   type="number"
                   inputMode="decimal"
                   min={2}
-                  max={300}
+                  max={500}
                   step={1}
                   value={draftW}
                   onChange={(e) => applyDirectSize('w', e.target.value)}
@@ -607,7 +662,20 @@ export default function FurnitureEditor({
                 <span className="size-unit">cm</span>
               </label>
               <label className="size-input-field">
-                <span className="axis-tag y">Y (높이)</span>
+                <span className="axis-tag y">Y (깊이)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={2}
+                  max={500}
+                  step={1}
+                  value={draftD}
+                  onChange={(e) => applyDirectSize('d', e.target.value)}
+                />
+                <span className="size-unit">cm</span>
+              </label>
+              <label className="size-input-field">
+                <span className="axis-tag z">Z (높이)</span>
                 <input
                   type="number"
                   inputMode="decimal"
@@ -616,19 +684,6 @@ export default function FurnitureEditor({
                   step={1}
                   value={draftH}
                   onChange={(e) => applyDirectSize('h', e.target.value)}
-                />
-                <span className="size-unit">cm</span>
-              </label>
-              <label className="size-input-field">
-                <span className="axis-tag z">Z (깊이)</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min={2}
-                  max={300}
-                  step={1}
-                  value={draftD}
-                  onChange={(e) => applyDirectSize('d', e.target.value)}
                 />
                 <span className="size-unit">cm</span>
               </label>
@@ -654,6 +709,27 @@ export default function FurnitureEditor({
         </button>
 
         <aside className="editor-drawer-panel">
+          <div className="editor-history-row">
+            <button
+              type="button"
+              className="ed-btn"
+              disabled={!historyState.canUndo}
+              onClick={handleUndo}
+              title="되돌리기 (Ctrl+Z)"
+            >
+              ↩ 되돌리기
+            </button>
+            <button
+              type="button"
+              className="ed-btn"
+              disabled={!historyState.canRedo}
+              onClick={handleRedo}
+              title="다시하기 (Ctrl+Y)"
+            >
+              ↪ 다시하기
+            </button>
+          </div>
+
           <div className="editor-block-row">
             <button type="button" className="ed-btn accent" onClick={handleAddBlock}>
               + 블럭 추가

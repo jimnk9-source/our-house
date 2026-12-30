@@ -14,6 +14,8 @@ import {
   OPEN_PORTALS,
   OUTER_WALL_THICKNESS,
   PLAN_BOUNDS,
+  PLAN_SCALE_X,
+  PLAN_SCALE_Z,
   RoomDef,
   ROOMS,
   SPAWN_POINT,
@@ -348,10 +350,10 @@ export class HouseScene {
 
     // 최소한의 실내 천장광 (빛반사 없는 Lambert 전용, decay=1로 고르고 따뜻하게 밝힘)
     const zoneLights: [number, number, number, number, number][] = [
-      [-0.2, 2.15, -1.6, 1.10, 10], // 현관·복도·공용욕실
-      [-3.8, 2.15, 0.8, 0.98, 10],  // 4·5번 침실
-      [6.645, 2.30, 1.09, 1.18, 12], // 거실·주방 (거실 우물천장 정중앙)
-      [5.8, 2.15, -2.9, 1.05, 10],  // 안방·안방욕실
+      [-0.2 * PLAN_SCALE_X, 2.15, -1.6 * PLAN_SCALE_Z, 1.10, 10], // 현관·복도·공용욕실
+      [-3.8 * PLAN_SCALE_X, 2.15, 0.8 * PLAN_SCALE_Z, 0.98, 10],  // 4·5번 침실
+      [6.645 * PLAN_SCALE_X, 2.30, 1.09 * PLAN_SCALE_Z, 1.18, 12], // 거실·주방 (거실 우물천장 정중앙)
+      [5.8 * PLAN_SCALE_X, 2.15, -2.9 * PLAN_SCALE_Z, 1.05, 10],  // 안방·안방욕실
     ];
     for (const [lx, ly, lz, intensity, distance] of zoneLights) {
       const pl = new THREE.PointLight(0xfff5e4, intensity, distance, 1.0);
@@ -458,8 +460,8 @@ export class HouseScene {
       // 천장 (거실 우물천장 LED 라인과 정확히 정렬)
       if (room.coffered) {
         addStaticMesh(new THREE.BoxGeometry(w, 0.08, d), ceilMat, cx, COFFER_HEIGHT + 0.04, cz);
-        const cw = 3.60;
-        const cd = 3.12;
+        const cw = 3.60 * PLAN_SCALE_X;
+        const cd = 3.12 * PLAN_SCALE_Z;
         const borderH = COFFER_HEIGHT - CEILING_HEIGHT;
         const topDepth = Math.max(0.1, (d - cd) / 2);
         const sideWidth = Math.max(0.1, (w - cw) / 2);
@@ -682,7 +684,9 @@ export class HouseScene {
       wg.matrixAutoUpdate = false;
       wg.updateMatrix();
 
-      const depth = OUTER_WALL_THICKNESS + 0.02;
+      const isWinAlongX = Math.abs(dx) >= Math.abs(dz);
+      const thickScale = isWinAlongX ? PLAN_SCALE_Z : PLAN_SCALE_X;
+      const depth = OUTER_WALL_THICKNESS * thickScale + 0.02;
       const frameGeoms: THREE.BufferGeometry[] = [];
       const pushFrame = (bw: number, bh: number, bd: number, bx: number, by: number, bz: number) => {
         const g = new THREE.BoxGeometry(bw, bh, bd);
@@ -719,7 +723,7 @@ export class HouseScene {
         const railGroups: THREE.Object3D[] = [wg];
 
         if (win.hasRailing) {
-          const railOffset = 0.20;
+          const railOffset = 0.20 * thickScale;
           const railTopY = Math.max(1.22, win.bottom + 0.42);
           const railBotY = Math.max(0.28, win.bottom + 0.02);
           const railH = Math.max(0.32, railTopY - railBotY);
@@ -1606,8 +1610,17 @@ export class HouseScene {
 
   public rotateLook(deltaX: number, deltaY: number, sensitivity = 0.0042) {
     if (deltaX === 0 && deltaY === 0) return;
-    this.yaw -= deltaX * sensitivity;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - deltaY * sensitivity, -1.25, 1.25);
+    // 느리게 움직일 때는 기본 감도(1.0x), 빠르게 돌릴수록 부드럽게 가속 (최대 2.4x)
+    const speed = Math.hypot(deltaX, deltaY);
+    const excess = Math.max(0, speed - 6);
+    const accel = 1 + Math.min(1.4, excess * 0.045);
+    const effectiveSensitivity = sensitivity * accel;
+    this.yaw -= deltaX * effectiveSensitivity;
+    this.pitch = THREE.MathUtils.clamp(
+      this.pitch - deltaY * effectiveSensitivity,
+      -1.25,
+      1.25,
+    );
     this.renderDirty = true;
     this.updateCameraTransform();
   }

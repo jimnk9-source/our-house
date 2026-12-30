@@ -263,10 +263,85 @@ export default function App() {
     setMenuOpen((prev) => !prev);
   }, []);
 
-  const handleTransformCommit = useCallback((id: string, patch: PlacedTransformPatch) => {
-    dirtySaveRef.current = true;
-    setPlaced((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  // 배치 가구 Undo / Redo 히스토리
+  const placedRef = useRef<PlacedFurniture[]>(placed);
+  placedRef.current = placed;
+  const placedPastRef = useRef<PlacedFurniture[][]>([]);
+  const placedFutureRef = useRef<PlacedFurniture[][]>([]);
+  const [placedHistory, setPlacedHistory] = useState({ canUndo: false, canRedo: false });
+
+  const syncPlacedHistory = useCallback(() => {
+    setPlacedHistory({
+      canUndo: placedPastRef.current.length > 0,
+      canRedo: placedFutureRef.current.length > 0,
+    });
   }, []);
+
+  const commitPlaced = useCallback(
+    (updater: (prev: PlacedFurniture[]) => PlacedFurniture[]) => {
+      const prev = placedRef.current;
+      const next = updater(prev);
+      if (next === prev) return;
+      placedPastRef.current.push(prev.map((p) => ({ ...p })));
+      if (placedPastRef.current.length > 60) placedPastRef.current.shift();
+      placedFutureRef.current = [];
+      dirtySaveRef.current = true;
+      placedRef.current = next;
+      setPlaced(next);
+      syncPlacedHistory();
+    },
+    [syncPlacedHistory],
+  );
+
+  const handleUndoPlaced = useCallback(() => {
+    if (placedPastRef.current.length === 0) return;
+    const prevSnap = placedPastRef.current.pop()!;
+    placedFutureRef.current.push(placedRef.current.map((p) => ({ ...p })));
+    dirtySaveRef.current = true;
+    placedRef.current = prevSnap;
+    setPlaced(prevSnap);
+    setSelectedPlacedId((cur) => (cur && prevSnap.some((p) => p.id === cur) ? cur : null));
+    syncPlacedHistory();
+  }, [syncPlacedHistory]);
+
+  const handleRedoPlaced = useCallback(() => {
+    if (placedFutureRef.current.length === 0) return;
+    const nextSnap = placedFutureRef.current.pop()!;
+    placedPastRef.current.push(placedRef.current.map((p) => ({ ...p })));
+    dirtySaveRef.current = true;
+    placedRef.current = nextSnap;
+    setPlaced(nextSnap);
+    setSelectedPlacedId((cur) => (cur && nextSnap.some((p) => p.id === cur) ? cur : null));
+    syncPlacedHistory();
+  }, [syncPlacedHistory]);
+
+  useEffect(() => {
+    if (editorOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (!selectedPlacedId && placedPastRef.current.length === 0 && placedFutureRef.current.length === 0) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedoPlaced();
+        else handleUndoPlaced();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedoPlaced();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editorOpen, selectedPlacedId, handleUndoPlaced, handleRedoPlaced]);
+
+  const handleTransformCommit = useCallback(
+    (id: string, patch: PlacedTransformPatch) => {
+      commitPlaced((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    },
+    [commitPlaced],
+  );
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -350,6 +425,9 @@ export default function App() {
   const handleDeleteTemplate = (tpl: FurnitureTemplate, e: React.MouseEvent) => {
     e.stopPropagation();
     dirtySaveRef.current = true;
+    placedPastRef.current = [];
+    placedFutureRef.current = [];
+    syncPlacedHistory();
     setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
     setPlaced((prev) => {
       const next = prev.filter((p) => p.templateId !== tpl.id);
@@ -375,8 +453,7 @@ export default function App() {
       scaleY: 1,
       scaleZ: 1,
     };
-    dirtySaveRef.current = true;
-    setPlaced((prev) => [...prev, newItem]);
+    commitPlaced((prev) => [...prev, newItem]);
     setSelectedPlacedId(newItem.id);
     setMenuOpen(false);
     flashNotice(`"${tpl.name}" 배치됨`);
@@ -385,8 +462,7 @@ export default function App() {
   const handleRemoveSelectedPlaced = () => {
     if (!selectedPlacedId) return;
     const name = selectedPlaced?.name ?? '가구';
-    dirtySaveRef.current = true;
-    setPlaced((prev) => prev.filter((p) => p.id !== selectedPlacedId));
+    commitPlaced((prev) => prev.filter((p) => p.id !== selectedPlacedId));
     setSelectedPlacedId(null);
     flashNotice(`"${name}" 제거됨`);
   };
@@ -534,16 +610,16 @@ export default function App() {
         </button>
       )}
 
-      {/* 모바일 왼쪽 위 + 버튼 */}
-      {!editorOpen && isTouchDevice && (
+      {/* 모바일 왼쪽 위 + 버튼 (팝업이 열리면 숨김) */}
+      {!editorOpen && isTouchDevice && !menuOpen && (
         <button
           type="button"
-          className={`fab-plus${menuOpen ? ' active' : ''}`}
+          className="fab-plus"
           onClick={handleToggleMenu}
           onTouchStart={(e) => e.stopPropagation()}
           aria-label="가구 메뉴"
         >
-          {menuOpen ? '×' : '+'}
+          +
         </button>
       )}
 
@@ -627,7 +703,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 집에 배치된 가구 선택 시 하단 컴팩트 바 (이동·회전·크기는 3종 3D 기즈모로 직접 조작) */}
+      {/* 집에 배치된 가구 선택 시 하단 편집 바 */}
       {!editorOpen && selectedPlaced && (
         <div
           className="placed-panel compact"
@@ -637,20 +713,44 @@ export default function App() {
           <div className="pp-title-wrap">
             <strong>{selectedPlaced.name}</strong>
             <span className="pp-dim">
-              {curW} × {curD} × {curH} cm
+              {curW}×{curD}×{curH}
             </span>
           </div>
+          <span className="pp-divider" />
+          <div className="pp-history">
+            <button
+              type="button"
+              className="pp-icon-btn"
+              disabled={!placedHistory.canUndo}
+              onClick={handleUndoPlaced}
+              aria-label="되돌리기"
+              title="되돌리기 (Ctrl+Z)"
+            >
+              ↩
+            </button>
+            <button
+              type="button"
+              className="pp-icon-btn"
+              disabled={!placedHistory.canRedo}
+              onClick={handleRedoPlaced}
+              aria-label="다시하기"
+              title="다시하기 (Ctrl+Y)"
+            >
+              ↪
+            </button>
+          </div>
+          <span className="pp-divider" />
           <div className="pp-actions">
             <button
               type="button"
-              className="ed-btn danger small"
+              className="pp-text-btn danger"
               onClick={handleRemoveSelectedPlaced}
             >
               삭제
             </button>
             <button
               type="button"
-              className="ed-btn primary small"
+              className="pp-text-btn done"
               onClick={() => setSelectedPlacedId(null)}
             >
               완료

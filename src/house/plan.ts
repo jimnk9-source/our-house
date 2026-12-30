@@ -1131,3 +1131,70 @@ export const PLAN_BOUNDS = {
   minZ: -5.12,
   maxZ: 5.45,
 };
+
+/**
+ * 평면도 4번 침실 실측 치수(2.70m × 3.42m)는 벽체 중심선이 아닌 '내부 안목(벽면~벽면)' 치수.
+ * 기존 중심선 기준 배치에서 벽 두께(내벽 0.14m, 외벽 0.20m)만큼 내부가 좁아졌던 오차를
+ * 전체 평면 X/Z 스케일 보정으로 정확히 일치시킴 (Y 높이 및 재질·조명 설정은 유지).
+ *   - 4번 침실 X 안목: 2.70 - 0.07(서내벽) - 0.07(동내벽) = 2.56m -> 2.70m
+ *   - 4번 침실 Z 안목: 3.42 - 0.07(북내벽) - 0.10(남외벽) = 3.25m -> 3.42m
+ */
+export const PLAN_SCALE_X = 2.70 / 2.56;
+export const PLAN_SCALE_Z = 3.42 / 3.25;
+
+// 1:1 보정 적용 (모듈 로드 시 1회 실행)
+for (const r of ROOMS) {
+  r.x1 *= PLAN_SCALE_X;
+  r.x2 *= PLAN_SCALE_X;
+  r.z1 *= PLAN_SCALE_Z;
+  r.z2 *= PLAN_SCALE_Z;
+  if (r.lightPos) {
+    r.lightPos = [r.lightPos[0] * PLAN_SCALE_X, r.lightPos[1] * PLAN_SCALE_Z];
+  }
+}
+
+for (const w of WINDOWS) {
+  w.x1 *= PLAN_SCALE_X;
+  w.x2 *= PLAN_SCALE_X;
+  w.z1 *= PLAN_SCALE_Z;
+  w.z2 *= PLAN_SCALE_Z;
+}
+
+for (const wall of WALLS) {
+  const isAlongX = Math.abs(wall.x2 - wall.x1) >= Math.abs(wall.z2 - wall.z1);
+  const lenScale = isAlongX ? PLAN_SCALE_X : PLAN_SCALE_Z;
+  const thickScale = isAlongX ? PLAN_SCALE_Z : PLAN_SCALE_X;
+  wall.x1 *= PLAN_SCALE_X;
+  wall.x2 *= PLAN_SCALE_X;
+  wall.z1 *= PLAN_SCALE_Z;
+  wall.z2 *= PLAN_SCALE_Z;
+  wall.thickness = (wall.thickness ?? WALL_THICKNESS) * thickScale;
+  if (wall.openings) {
+    for (const op of wall.openings) {
+      op.start *= lenScale;
+      op.width *= lenScale;
+    }
+  }
+}
+
+for (const door of DOORS) {
+  const isAlongX = Math.abs(Math.cos(door.yaw)) >= Math.abs(Math.sin(door.yaw));
+  door.x *= PLAN_SCALE_X;
+  door.z *= PLAN_SCALE_Z;
+  door.width *= isAlongX ? PLAN_SCALE_X : PLAN_SCALE_Z;
+}
+
+for (const op of OPEN_PORTALS) {
+  op.x1 *= PLAN_SCALE_X;
+  op.x2 *= PLAN_SCALE_X;
+  op.z1 *= PLAN_SCALE_Z;
+  op.z2 *= PLAN_SCALE_Z;
+}
+
+SPAWN_POINT.x *= PLAN_SCALE_X;
+SPAWN_POINT.z *= PLAN_SCALE_Z;
+
+PLAN_BOUNDS.minX *= PLAN_SCALE_X;
+PLAN_BOUNDS.maxX *= PLAN_SCALE_X;
+PLAN_BOUNDS.minZ *= PLAN_SCALE_Z;
+PLAN_BOUNDS.maxZ *= PLAN_SCALE_Z;
