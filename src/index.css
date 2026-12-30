@@ -112,6 +112,30 @@ body,
   border-color: #60a5fa;
 }
 
+/* 오른쪽 위 전체화면 버튼 */
+.fullscreen-btn {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  background: rgba(24, 28, 34, 0.82);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 50;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.fullscreen-btn:active {
+  transform: scale(0.94);
+  background: rgba(37, 99, 235, 0.75);
+}
+
 /* 왼쪽 위 만든 가구 팝업 (노트북 최적화: blur 없이 깔끔한 반투명 배경) */
 .furniture-popup {
   position: fixed;
